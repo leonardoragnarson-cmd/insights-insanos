@@ -1,0 +1,6 @@
+{
+  "name": "Insanos Insights",
+  "description": "Painel de controle e relatórios de insights para divisões Insanos com exportação para Excel e PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

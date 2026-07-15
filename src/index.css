@@ -1,0 +1,98 @@
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+}
+
+@layer utilities {
+  /* Hide scrollbars but keep functionality */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+/* Print Stylesheet */
+@media print {
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    font-size: 11pt !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  
+  .no-print {
+    display: none !important;
+  }
+  
+  .print-only {
+    display: block !important;
+  }
+  
+  .print-card {
+    background: transparent !important;
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    page-break-inside: avoid;
+  }
+  
+  table {
+    page-break-inside: auto;
+    width: 100% !important;
+    border-collapse: collapse !important;
+    color: #000000 !important;
+  }
+  
+  tr {
+    page-break-inside: avoid;
+    page-break-after: auto;
+  }
+  
+  th {
+    background-color: #f1f5f9 !important;
+    color: #000000 !important;
+    border: 1px solid #94a3b8 !important;
+    font-weight: bold !important;
+    font-size: 10pt !important;
+    padding: 4px 6px !important;
+  }
+  
+  td {
+    border: 1px solid #cbd5e1 !important;
+    font-size: 9pt !important;
+    padding: 4px 6px !important;
+    background-color: transparent !important;
+    color: #000000 !important;
+  }
+  
+  .status-sim-print {
+    background-color: #e2e8f0 !important;
+    color: #000000 !important;
+    font-weight: bold !important;
+    text-align: center;
+  }
+
+  .status-errou-print {
+    background-color: #f8fafc !important;
+    color: #000000 !important;
+    text-decoration: line-through;
+    text-align: center;
+  }
+  
+  h1, h2, h3 {
+    color: #000000 !important;
+    page-break-after: avoid;
+  }
+  
+  .page-break {
+    page-break-before: always;
+  }
+}

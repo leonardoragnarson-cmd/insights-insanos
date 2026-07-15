@@ -1,0 +1,68 @@
+{
+  "entities": {
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "General settings of the application",
+      "type": "object",
+      "properties": {
+        "logoUrl": { "type": "string" },
+        "appName": { "type": "string" },
+        "footerText": { "type": "string" }
+      },
+      "required": ["logoUrl", "appName", "footerText"]
+    },
+    "UserConfig": {
+      "title": "UserConfig",
+      "description": "User credentials and roles",
+      "type": "object",
+      "properties": {
+        "pass": { "type": "string" },
+        "role": { "type": "string", "enum": ["ADMIN", "SUB_DIRETOR"] },
+        "division": { "type": "string" }
+      },
+      "required": ["pass", "role"]
+    },
+    "DivisionConfig": {
+      "title": "DivisionConfig",
+      "description": "Division members list",
+      "type": "object",
+      "properties": {
+        "membros": { "type": "array" }
+      },
+      "required": ["membros"]
+    },
+    "InsightRecord": {
+      "title": "InsightRecord",
+      "description": "Insight response record",
+      "type": "object",
+      "properties": {
+        "insight": { "type": "string" },
+        "data": { "type": "string" },
+        "divisao": { "type": "string" },
+        "respostas": { "type": "object" },
+        "observacao": { "type": "string" },
+        "criadoPor": { "type": "string" },
+        "criadoEm": { "type": "object" }
+      },
+      "required": ["insight", "data", "divisao", "respostas", "criadoPor"]
+    }
+  },
+  "firestore": {
+    "config_geral/app_settings": {
+      "schema": "AppSetting",
+      "description": "App appearance general configurations"
+    },
+    "config_usuarios/{username}": {
+      "schema": "UserConfig",
+      "description": "Active users of the portal"
+    },
+    "config_membros/{divisionName}": {
+      "schema": "DivisionConfig",
+      "description": "Division member configurations"
+    },
+    "insights_divisoes/{insightId}/{divisionName}/{recordId}": {
+      "schema": "InsightRecord",
+      "description": "Subcollection records of insights"
+    }
+  }
+}
