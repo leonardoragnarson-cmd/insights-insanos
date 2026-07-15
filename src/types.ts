@@ -23,7 +23,7 @@ export interface UserProfile {
 }
 
 export const USERS: Record<string, { pass: string; division: string | null; role: "ADMIN" | "SUB_DIRETOR" }> = {
-  "STAN": { pass: "stan26!", division: null, role: "ADMIN" },
+  "STANN": { pass: "stan26!", division: null, role: "ADMIN" },
   "PINHAIS NORTE": { pass: "pnorte23!", division: "PINHAIS NORTE", role: "SUB_DIRETOR" },
   "COLOMBO": { pass: "colombo29!", division: "COLOMBO", role: "SUB_DIRETOR" },
   "PINHAIS SUL": { pass: "psul22!", division: "PINHAIS SUL", role: "SUB_DIRETOR" },

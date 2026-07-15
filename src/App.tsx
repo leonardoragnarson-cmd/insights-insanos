@@ -124,6 +124,10 @@ export default function App() {
   const [appearanceFooter, setAppearanceFooter] = useState("");
   const [appearanceSuccess, setAppearanceSuccess] = useState("");
 
+  // 4. Subdirector Member Management state & Local mode state
+  const [newSubMemberName, setNewSubMemberName] = useState("");
+  const [isLocalMode, setIsLocalMode] = useState(false);
+
   // INITIAL BOOTSTRAP AND DATA LOAD
   useEffect(() => {
     const bootstrapApp = async () => {
@@ -142,6 +146,9 @@ export default function App() {
         const members = await fetchMembersConfig();
         setDynamicMembers(members);
 
+        // Check if we are running in Local Storage Fallback mode
+        setIsLocalMode(localStorage.getItem("insanos_use_local_fallback") === "true");
+
         // Auto-login from local storage if valid against dynamic database
         const savedUser = localStorage.getItem("perfil");
         if (savedUser && users[savedUser]) {
@@ -153,7 +160,7 @@ export default function App() {
           });
         }
       } catch (err) {
-        console.error("Erro durante o carregamento inicial:", err);
+        console.warn("Erro durante o carregamento inicial:", err);
       } finally {
         setLoading(false);
       }
@@ -206,7 +213,7 @@ export default function App() {
           setAdminRecords(recsMap);
         }
       } catch (err) {
-        console.error("Erro ao carregar registros de insights:", err);
+        console.warn("Erro ao carregar registros de insights:", err);
       } finally {
         setLoadingData(false);
       }
@@ -572,6 +579,73 @@ export default function App() {
     }
   };
 
+  // --- SUB_DIRETOR ACTIONS: MANAGE MEMBERS ---
+  const handleSubAddMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !user.division) return;
+    const memberClean = newSubMemberName.trim().toUpperCase();
+    if (!memberClean) return;
+
+    const currentList = dynamicMembers[user.division] || [];
+    if (currentList.includes(memberClean)) {
+      alert("Este integrante já está nesta divisão.");
+      return;
+    }
+
+    const updatedList = [...currentList, memberClean];
+    setLoadingData(true);
+    try {
+      await saveDivisionMembers(user.division, updatedList);
+      const members = await fetchMembersConfig();
+      setDynamicMembers(members);
+      setNewSubMemberName("");
+
+      // Update local storage status
+      setIsLocalMode(localStorage.getItem("insanos_use_local_fallback") === "true");
+
+      // Set default status for form check-in list
+      setMemberStatuses(prev => ({
+        ...prev,
+        [memberClean]: "NAO_RESPONDEU"
+      }));
+    } catch (err: any) {
+      alert("Erro ao adicionar integrante: " + err.message);
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
+  const handleSubRemoveMember = async (memberToRemove: string) => {
+    if (!user || !user.division) return;
+    if (!confirm(`Deseja realmente remover o integrante ${memberToRemove} de sua divisão?`)) {
+      return;
+    }
+
+    const currentList = dynamicMembers[user.division] || [];
+    const updatedList = currentList.filter(m => m !== memberToRemove);
+
+    setLoadingData(true);
+    try {
+      await saveDivisionMembers(user.division, updatedList);
+      const members = await fetchMembersConfig();
+      setDynamicMembers(members);
+
+      // Update local storage status
+      setIsLocalMode(localStorage.getItem("insanos_use_local_fallback") === "true");
+
+      // Delete from active form status mapping
+      setMemberStatuses(prev => {
+        const copy = { ...prev };
+        delete copy[memberToRemove];
+        return copy;
+      });
+    } catch (err: any) {
+      alert("Erro ao remover integrante: " + err.message);
+    } finally {
+      setLoadingData(false);
+    }
+  };
+
   // --- ADMIN ACTIONS: APPEARANCE CONFIG ---
   const handleSaveAppearance = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -660,7 +734,7 @@ export default function App() {
                 <input 
                   type="text" 
                   className="w-full px-4 py-2.5 bg-neutral-950/80 border border-neutral-800 rounded-lg text-neutral-200 focus:outline-none focus:ring-1 focus:ring-red-600 font-medium transition"
-                  placeholder="EX: COLOMBO, STAN"
+                  placeholder="EX: COLOMBO, STANN"
                   value={loginUser}
                   onChange={(e) => setLoginUser(e.target.value)}
                   required
@@ -836,6 +910,16 @@ export default function App() {
         {/* Main Workspace */}
         <main className="flex-1 p-6 max-w-7xl mx-auto w-full space-y-6">
           
+          {isLocalMode && (
+            <div className="bg-yellow-950/40 border border-yellow-900/60 p-4 rounded-xl text-yellow-400 text-xs flex items-center gap-3 font-mono no-print">
+              <ShieldAlert size={20} className="shrink-0 text-yellow-500 animate-pulse" />
+              <div>
+                <p className="font-bold uppercase tracking-wider">Modo de Contingência Local Ativo</p>
+                <p className="text-3xs text-neutral-400 mt-0.5">Detectamos limitações de permissão na sua conta externa do Firebase. O sistema ativou o armazenamento local seguro (LocalStorage) para que você possa continuar registrando, inserindo membros e extraindo relatórios normalmente sem qualquer perda de dados nesta sessão.</p>
+              </div>
+            </div>
+          )}
+
           {/* Section: Period filter bar first */}
           {renderPeriodSelector()}
 
@@ -880,133 +964,195 @@ export default function App() {
           {/* Form and History Grid */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             
-            {/* Left Column: Form to submit insights */}
-            <section className="lg:col-span-5 bg-neutral-900 border border-neutral-800 rounded-xl p-5 shadow-xl space-y-4 no-print">
-              <div className="border-b border-neutral-800 pb-3 flex items-center gap-2">
-                <Plus size={16} className="text-red-500" />
-                <h3 className="text-sm font-bold font-display uppercase tracking-wider text-red-500">
-                  Registrar Novo Lançamento
-                </h3>
-              </div>
-
-              {divisionMembers.length === 0 ? (
-                <div className="p-4 text-center bg-neutral-950 border border-neutral-800 rounded-lg">
-                  <AlertCircle size={24} className="mx-auto text-yellow-500 mb-2" />
-                  <p className="text-xs text-neutral-400 uppercase font-mono tracking-wider">Sem Integrantes</p>
-                  <p className="text-3xs text-neutral-500 mt-1">Peça para o Administrador cadastrar integrantes para sua divisão no painel.</p>
+            {/* Left Column: Form to submit insights & Member manager */}
+            <div className="lg:col-span-5 space-y-6 no-print">
+              
+              {/* Card: Registrar Novo Lançamento */}
+              <section className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 shadow-xl space-y-4">
+                <div className="border-b border-neutral-800 pb-3 flex items-center gap-2">
+                  <Plus size={16} className="text-red-500" />
+                  <h3 className="text-sm font-bold font-display uppercase tracking-wider text-red-500">
+                    Registrar Novo Lançamento
+                  </h3>
                 </div>
-              ) : (
-                <form onSubmit={handleSaveInsight} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-3xs uppercase font-mono font-bold tracking-wider text-neutral-400 mb-1">
-                        Insight Nº
-                      </label>
-                      <input 
-                        type="number" 
-                        placeholder="Ex: 66"
-                        className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-neutral-200 focus:outline-none focus:ring-1 focus:ring-red-600 font-mono"
-                        value={insightNum}
-                        onChange={(e) => setInsightNum(e.target.value)}
-                        required
-                      />
-                    </div>
 
-                    <div>
-                      <label className="block text-3xs uppercase font-mono font-bold tracking-wider text-neutral-400 mb-1">
-                        Data Lançamento
-                      </label>
-                      <input 
-                        type="date" 
-                        className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-neutral-200 focus:outline-none focus:ring-1 focus:ring-red-600 font-mono"
-                        value={insightDate}
-                        onChange={(e) => setInsightDate(e.target.value)}
-                        required
-                      />
-                    </div>
+                {divisionMembers.length === 0 ? (
+                  <div className="p-4 text-center bg-neutral-950 border border-neutral-800 rounded-lg">
+                    <AlertCircle size={24} className="mx-auto text-yellow-500 mb-2" />
+                    <p className="text-xs text-neutral-400 uppercase font-mono tracking-wider">Sem Integrantes</p>
+                    <p className="text-3xs text-neutral-500 mt-1">Por favor, cadastre novos integrantes para sua divisão no painel abaixo para realizar os lançamentos.</p>
                   </div>
+                ) : (
+                  <form onSubmit={handleSaveInsight} className="space-y-4">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-3xs uppercase font-mono font-bold tracking-wider text-neutral-400 mb-1">
+                          Insight Nº
+                        </label>
+                        <input 
+                          type="number" 
+                          placeholder="Ex: 66"
+                          className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-neutral-200 focus:outline-none focus:ring-1 focus:ring-red-600 font-mono"
+                          value={insightNum}
+                          onChange={(e) => setInsightNum(e.target.value)}
+                          required
+                        />
+                      </div>
 
-                  {/* Members Selection List */}
-                  <div>
-                    <label className="block text-3xs uppercase font-mono font-bold tracking-wider text-neutral-400 mb-1.5">
-                      Check-In de Participação
-                    </label>
-                    <div className="bg-neutral-950 border border-neutral-800 rounded-lg overflow-hidden max-h-60 overflow-y-auto no-scrollbar">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-neutral-900 text-neutral-400 border-b border-neutral-800 uppercase font-mono text-3xs tracking-widest sticky top-0">
-                          <tr>
-                            <th className="p-2 pl-3">Integrante</th>
-                            <th className="p-2 pr-3 text-right">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-neutral-900">
-                          {divisionMembers.map(member => (
-                            <tr key={member} className="hover:bg-neutral-900/40">
-                              <td className="p-2.5 pl-3 font-medium text-neutral-300 uppercase font-mono text-xs">{member}</td>
-                              <td className="p-2 pr-3 text-right">
-                                <select 
-                                  className={`text-3xs font-bold uppercase py-1 px-2.5 rounded-md border focus:outline-none cursor-pointer ${
-                                    memberStatuses[member] === "SIM" 
-                                      ? "bg-green-950/60 text-green-400 border-green-800" 
-                                      : memberStatuses[member] === "ERROU"
-                                      ? "bg-red-950/60 text-red-400 border-red-800"
-                                      : "bg-neutral-800 text-neutral-400 border-neutral-700"
-                                  }`}
-                                  value={memberStatuses[member] || "NAO_RESPONDEU"}
-                                  onChange={(e) => setMemberStatuses({
-                                    ...memberStatuses,
-                                    [member]: e.target.value as ResponseStatus
-                                  })}
-                                >
-                                  <option value="NAO_RESPONDEU">Não Respondeu</option>
-                                  <option value="SIM">Respondeu (SIM)</option>
-                                  <option value="ERROU">Errou</option>
-                                </select>
-                              </td>
+                      <div>
+                        <label className="block text-3xs uppercase font-mono font-bold tracking-wider text-neutral-400 mb-1">
+                          Data Lançamento
+                        </label>
+                        <input 
+                          type="date" 
+                          className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-neutral-200 focus:outline-none focus:ring-1 focus:ring-red-600 font-mono"
+                          value={insightDate}
+                          onChange={(e) => setInsightDate(e.target.value)}
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    {/* Members Selection List */}
+                    <div>
+                      <label className="block text-3xs uppercase font-mono font-bold tracking-wider text-neutral-400 mb-1.5">
+                        Check-In de Participação
+                      </label>
+                      <div className="bg-neutral-950 border border-neutral-800 rounded-lg overflow-hidden max-h-60 overflow-y-auto no-scrollbar">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-neutral-900 text-neutral-400 border-b border-neutral-800 uppercase font-mono text-3xs tracking-widest sticky top-0">
+                            <tr>
+                              <th className="p-2 pl-3">Integrante</th>
+                              <th className="p-2 pr-3 text-right">Status</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody className="divide-y divide-neutral-900">
+                            {divisionMembers.map(member => (
+                              <tr key={member} className="hover:bg-neutral-900/40">
+                                <td className="p-2.5 pl-3 font-medium text-neutral-300 uppercase font-mono text-xs">{member}</td>
+                                <td className="p-2 pr-3 text-right">
+                                  <select 
+                                    className={`text-3xs font-bold uppercase py-1 px-2.5 rounded-md border focus:outline-none cursor-pointer ${
+                                      memberStatuses[member] === "SIM" 
+                                        ? "bg-green-950/60 text-green-400 border-green-800" 
+                                        : memberStatuses[member] === "ERROU"
+                                        ? "bg-red-950/60 text-red-400 border-red-800"
+                                        : "bg-neutral-800 text-neutral-400 border-neutral-700"
+                                    }`}
+                                    value={memberStatuses[member] || "NAO_RESPONDEU"}
+                                    onChange={(e) => setMemberStatuses({
+                                      ...memberStatuses,
+                                      [member]: e.target.value as ResponseStatus
+                                    })}
+                                  >
+                                    <option value="NAO_RESPONDEU">Não Respondeu</option>
+                                    <option value="SIM">Respondeu (SIM)</option>
+                                    <option value="ERROU">Errou</option>
+                                  </select>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
+
+                    <div>
+                      <label className="block text-3xs uppercase font-mono font-bold tracking-wider text-neutral-400 mb-1">
+                        Observações da Divisão
+                      </label>
+                      <textarea 
+                        className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-neutral-200 focus:outline-none focus:ring-1 focus:ring-red-600"
+                        placeholder="Alguma anotação interna..."
+                        rows={2}
+                        value={observation}
+                        onChange={(e) => setObservation(e.target.value)}
+                      />
+                    </div>
+
+                    {formError && (
+                      <div className="p-3 bg-red-950/40 border border-red-900 rounded-lg text-red-400 text-xs flex items-center gap-2 font-mono">
+                        <AlertCircle size={14} className="shrink-0" />
+                        <span>{formError}</span>
+                      </div>
+                    )}
+
+                    {formSuccess && (
+                      <div className="p-3 bg-green-950/40 border border-green-900 rounded-lg text-green-400 text-xs flex items-center gap-2 font-mono">
+                        <CheckCircle2 size={14} className="shrink-0" />
+                        <span>{formSuccess}</span>
+                      </div>
+                    )}
+
+                    <button 
+                      type="submit"
+                      className="w-full py-2.5 bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white font-bold uppercase text-xs tracking-wider rounded-lg transition-all border border-red-500 shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Plus size={16} />
+                      Salvar Registro no Banco
+                    </button>
+                  </form>
+                )}
+              </section>
+
+              {/* Card: Gerenciar Integrantes da Divisão */}
+              <section className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 shadow-xl space-y-4">
+                <div className="border-b border-neutral-800 pb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Users size={16} className="text-red-500" />
+                    <h3 className="text-sm font-bold font-display uppercase tracking-wider text-red-500">
+                      Gerenciar Integrantes
+                    </h3>
                   </div>
+                  <span className="text-neutral-500 text-3xs font-mono font-bold uppercase bg-neutral-950 border border-neutral-800 px-2.5 py-0.5 rounded-full">
+                    {divisionMembers.length} Ativos
+                  </span>
+                </div>
 
-                  <div>
-                    <label className="block text-3xs uppercase font-mono font-bold tracking-wider text-neutral-400 mb-1">
-                      Observações da Divisão
-                    </label>
-                    <textarea 
-                      className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-neutral-200 focus:outline-none focus:ring-1 focus:ring-red-600"
-                      placeholder="Alguma anotação interna..."
-                      rows={2}
-                      value={observation}
-                      onChange={(e) => setObservation(e.target.value)}
-                    />
-                  </div>
-
-                  {formError && (
-                    <div className="p-3 bg-red-950/40 border border-red-900 rounded-lg text-red-400 text-xs flex items-center gap-2 font-mono">
-                      <AlertCircle size={14} className="shrink-0" />
-                      <span>{formError}</span>
-                    </div>
-                  )}
-
-                  {formSuccess && (
-                    <div className="p-3 bg-green-950/40 border border-green-900 rounded-lg text-green-400 text-xs flex items-center gap-2 font-mono">
-                      <CheckCircle2 size={14} className="shrink-0" />
-                      <span>{formSuccess}</span>
-                    </div>
-                  )}
-
+                {/* Add member form */}
+                <form onSubmit={handleSubAddMember} className="flex gap-2">
+                  <input 
+                    type="text"
+                    placeholder="NOME DO INTEGRANTE"
+                    className="flex-1 px-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-neutral-200 focus:outline-none focus:ring-1 focus:ring-red-600 font-mono font-bold uppercase"
+                    value={newSubMemberName}
+                    onChange={(e) => setNewSubMemberName(e.target.value)}
+                    required
+                  />
                   <button 
                     type="submit"
-                    className="w-full py-2.5 bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white font-bold uppercase text-xs tracking-wider rounded-lg transition-all border border-red-500 shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                    className="px-3 py-1.5 bg-red-600 hover:bg-red-700 active:scale-[0.98] text-white rounded-lg text-xs font-bold uppercase transition flex items-center gap-1 border border-red-500 cursor-pointer shrink-0"
                   >
-                    <Plus size={16} />
-                    Salvar Registro no Banco
+                    <Plus size={12} />
+                    Adicionar
                   </button>
                 </form>
-              )}
-            </section>
+
+                {/* Members List */}
+                <div className="bg-neutral-950 border border-neutral-800 rounded-lg max-h-52 overflow-y-auto no-scrollbar">
+                  {divisionMembers.length === 0 ? (
+                    <p className="text-3xs text-neutral-500 text-center py-6 font-mono uppercase tracking-wider">Nenhum integrante cadastrado.</p>
+                  ) : (
+                    <div className="divide-y divide-neutral-900">
+                      {divisionMembers.map((m) => (
+                        <div key={m} className="p-2.5 flex items-center justify-between hover:bg-neutral-900/40">
+                          <span className="font-mono text-xs text-neutral-300 font-bold uppercase">{m}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleSubRemoveMember(m)}
+                            className="p-1.5 bg-red-950/40 hover:bg-red-900/40 text-red-400 hover:text-red-300 rounded border border-red-900/20 transition cursor-pointer"
+                            title={`Remover ${m}`}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+            </div>
 
             {/* Right Column: History table & specific Excel downloads */}
             <section className="lg:col-span-7 bg-neutral-900 border border-neutral-800 rounded-xl p-5 shadow-xl space-y-4">
@@ -1090,7 +1236,7 @@ export default function App() {
     );
   }
 
-  // --- ADMIN PORTAL VIEW (STAN) ---
+  // --- ADMIN PORTAL VIEW (STANN) ---
   if (user.role === "ADMIN") {
     // 1. Calculate General Summary statistics dynamically
     const summaryData = Object.keys(dynamicMembers).map((div) => {
@@ -1156,7 +1302,7 @@ export default function App() {
               <img src={appSettings.logoUrl} alt="Logo" className="h-16 w-auto border border-neutral-300 rounded object-contain" onError={(e) => {e.currentTarget.style.display="none";}} />
               <div>
                 <h1 className="text-xl font-bold uppercase tracking-wider">{appSettings.appName}</h1>
-                <p className="text-xs uppercase font-mono text-neutral-600">Relatório Consolidado de Participação - STAN</p>
+                <p className="text-xs uppercase font-mono text-neutral-600">Relatório Consolidado de Participação - STANN</p>
               </div>
             </div>
             <div className="text-right font-mono text-2xs text-neutral-600">
@@ -1174,7 +1320,7 @@ export default function App() {
             </div>
             <div>
               <h2 className="text-md font-bold font-display uppercase tracking-wider text-red-500">
-                Relatório Geral STAN
+                Relatório Geral STANN
               </h2>
               <p className="text-3xs text-neutral-400 font-mono uppercase tracking-widest">Portal de Gestão de Motoclube</p>
             </div>
@@ -1254,6 +1400,16 @@ export default function App() {
 
         {/* WORKSPACE CONTENT CONTAINER */}
         <main className="flex-1 p-6 max-w-7xl mx-auto w-full space-y-6">
+          
+          {isLocalMode && (
+            <div className="bg-yellow-950/40 border border-yellow-900/60 p-4 rounded-xl text-yellow-400 text-xs flex items-center gap-3 font-mono no-print">
+              <ShieldAlert size={20} className="shrink-0 text-yellow-500 animate-pulse" />
+              <div>
+                <p className="font-bold uppercase tracking-wider">Modo de Contingência Local Ativo</p>
+                <p className="text-3xs text-neutral-400 mt-0.5">Detectamos limitações de permissão na sua conta externa do Firebase. O sistema ativou o armazenamento local seguro (LocalStorage) para que você possa continuar registrando, inserindo membros e extraindo relatórios normalmente sem qualquer perda de dados nesta sessão.</p>
+              </div>
+            </div>
+          )}
           
           {/* --- TAB 1: INSIGHTS & REPORTS (STAN ORIGINAL RELATORIOS) --- */}
           {(adminActiveTab === "insights" || window.matchMedia("print").matches) && (
